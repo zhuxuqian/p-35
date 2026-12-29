@@ -702,6 +702,7 @@ textarea:focus{border-color:var(--brand2);background:#fff;}
 </header>
 <nav class="tabs" id="tabs">
   <button class="tab active" data-tab="overview" onclick="switchTab('overview')">总览</button>
+  <button class="tab" data-tab="list" onclick="switchTab('list')">开奖</button>
   <button class="tab" data-tab="trend" onclick="switchTab('trend')">走势</button>
   <button class="tab" data-tab="pick" onclick="switchTab('pick')">选号</button>
   <button class="tab" data-tab="shape" onclick="switchTab('shape')">形态</button>
@@ -3227,6 +3228,23 @@ recompute();
     } else return;
     const y=window.scrollY; draw(); window.scrollTo(0,y);
   });
+})();
+</script>
+<script>
+(function(){
+  const old=window.render;
+  window.render=function(){
+    if(UI.tab!=='list') return old();
+    document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active',b.dataset.tab==='list'));
+    document.querySelectorAll('.lot-btn').forEach(b=>b.classList.toggle('active',b.dataset.lot===UI.lot));
+    const rows=getDraws(UI.lot).slice(-100).reverse();
+    document.getElementById('view').innerHTML=`<section class="card">
+      <div class="sec-head"><h3>近${rows.length}期开奖 · ${LOTS[UI.lot].name}</h3><span class="sec-sub">新的在上</span></div>
+      <table style="text-align:center;font-size:12px">
+      <thead><tr><th>期号</th><th>日期</th><th>开奖号</th><th>和值</th><th>跨度</th></tr></thead>
+      <tbody>${rows.map(r=>{const n=r.nums.map(Number);return `<tr style="border-top:1px solid var(--line-soft)"><td style="padding:6px 0">${r.code}</td><td>${String(r.date).slice(5)}</td><td style="font-size:17px;font-weight:700;letter-spacing:4px;color:var(--red)">${n.join('')}</td><td>${n.reduce((x,y)=>x+y,0)}</td><td>${Math.max(...n)-Math.min(...n)}</td></tr>`;}).join('')}</tbody>
+      </table></section>`;
+  };
 })();
 </script>
 </body>
