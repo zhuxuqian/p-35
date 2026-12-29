@@ -703,6 +703,7 @@ textarea:focus{border-color:var(--brand2);background:#fff;}
 <nav class="tabs" id="tabs">
   <button class="tab active" data-tab="overview" onclick="switchTab('overview')">总览</button>
   <button class="tab" data-tab="trend" onclick="switchTab('trend')">走势</button>
+  <button class="tab" data-tab="pick" onclick="switchTab('pick')">选号</button>
   <button class="tab" data-tab="shape" onclick="switchTab('shape')">形态</button>
   <button class="tab" data-tab="kill" onclick="switchTab('kill')">杀号</button>
   <button class="tab" data-tab="predict" onclick="switchTab('predict')">预测</button>
@@ -3121,6 +3122,112 @@ if(_godCache && (!_bundledGod || Number(_godCache.issue || 0) >= Number(_bundled
   GOD_CACHE_SRC = 'bundled';
 }
 recompute();
+</script>
+<style>
+.pk-pos{display:flex;gap:6px;margin-bottom:10px}
+.pk-pos button{flex:1;padding:8px 0;border-radius:10px;background:var(--line-soft)}
+.pk-pos button.on{background:var(--brand);color:#fff;font-weight:700}
+.pk-wrap{position:relative}
+.pk-wrap table{table-layout:fixed;text-align:center;font-size:12px}
+.pk-wrap td,.pk-wrap th{border:1px solid var(--line-soft);height:26px;padding:0;position:relative}
+.pk-wrap td span{position:relative;z-index:2;display:inline-block;width:21px;height:21px;line-height:21px;border-radius:50%}
+.pk-wrap td.hit span{background:var(--red);color:#fff;font-weight:700}
+.pk-wrap td.miss{color:var(--muted)}
+.pk-wrap svg{position:absolute;left:0;top:0;pointer-events:none;z-index:1}
+.pk-wrap tfoot button{width:25px;height:25px;border-radius:50%;border:1px solid var(--line);background:#fff}
+.pk-wrap tfoot button.on{background:var(--gold);border-color:var(--gold);color:#fff;font-weight:700}
+</style>
+<script>
+(function(){
+  const KEY='p35_picks_v1';
+  let picks={}; try{ picks=JSON.parse(localStorage.getItem(KEY))||{}; }catch(e){}
+  const save=()=>{ try{ localStorage.setItem(KEY,JSON.stringify(picks)); }catch(e){} };
+  const mine=()=>{ const n=LOTS[UI.lot].pos.length; if(!Array.isArray(picks[UI.lot])) picks[UI.lot]=Array.from({length:n},()=>[]); return picks[UI.lot]; };
+  let pos=0, count=30;
+  let query='';
+  const num=r=>r.nums.join('');
+  function info(code){
+    const all=getDraws(UI.lot), hit=all.filter(r=>num(r)===code).reverse();
+    let t=`<b>${code}</b>：`+(hit.length?`直选开过 <b>${hit.length}</b> 次，最近 ${hit.slice(0,5).map(r=>r.date+'（'+r.code+'期）').join('、')}`:'直选没开过');
+    if(code.length===3){
+      const k=[...code].sort().join(''), g=all.filter(r=>[...num(r)].sort().join('')===k);
+      t+=`；不论顺序开过 ${g.length} 次`;
+    }
+    return `<p style="margin-top:8px">${t}</p>`;
+  }
+  function lookup(){
+    const n=LOTS[UI.lot].pos.length;
+    if(!query) return '';
+    return query.length===n?info(query):`<p style="margin-top:8px">请输入 ${n} 位数字</p>`;
+  }
+  function mineHistory(my){
+    if(my.some(s=>!s.length)) return '<p class="tiny">每个位置至少选一个号，这里会列出每一注开没开过。</p>';
+    const total=my.reduce((a,s)=>a*s.length,1);
+    const codes=my.reduce((a,s)=>a.flatMap(c=>s.map(n=>c+n)).slice(0,50),['']);
+    return codes.map(info).join('')+(total>50?`<p class="tiny">共 ${total} 注，只显示前 50 注。</p>`:'');
+  }
+  function draw(){
+    const l=LOTS[UI.lot]; if(pos>=l.pos.length) pos=0;
+    const rows=getDraws(UI.lot).slice(-count), my=mine(), d=[0,1,2,3,4,5,6,7,8,9];
+    const notes=my.reduce((a,s)=>a*s.length,1);
+    document.getElementById('view').innerHTML=`
+    <section class="card">
+      <div class="sec-head"><h3>走势图 · ${l.name}</h3><span class="sec-sub">近${rows.length}期</span></div>
+      <div class="pk-pos">${l.pos.map((p,i)=>`<button class="${i===pos?'on':''}" data-pos="${i}">${p}</button>`).join('')}</div>
+      <div class="pk-pos">${[30,50,100].map(c=>`<button class="${c===count?'on':''}" data-count="${c}">${c}期</button>`).join('')}</div>
+      <div class="pk-wrap"><table>
+        <thead><tr><th style="width:52px">期号</th>${d.map(n=>`<th>${n}</th>`).join('')}</tr></thead>
+        <tbody>${rows.map(r=>`<tr><td>${String(r.code).slice(-3)}</td>${d.map(n=>Number(r.nums[pos])===n?`<td class="hit"><span>${n}</span></td>`:`<td class="miss"><span>${n}</span></td>`).join('')}</tr>`).join('')}</tbody>
+        <tfoot><tr><td>选号</td>${d.map(n=>`<td><button class="${my[pos].includes(n)?'on':''}" data-num="${n}">${n}</button></td>`).join('')}</tr></tfoot>
+      </table></div>
+    </section>
+    <section class="card">
+      <div class="sec-head"><h3>我的预测号</h3><span class="sec-sub">直选 · 本地保存</span></div>
+      ${l.pos.map((p,i)=>`<p>${p}：<b>${my[i].join(' ')||'未选'}</b></p>`).join('')}
+      <p style="margin:8px 0">共 <b>${notes}</b> 注，金额 <b>${notes*2}</b> 元</p>
+      <button class="primary-btn" data-act="copy">复制号码</button>
+      <button class="primary-btn ghost" data-act="clear">清空重选</button>
+    </section>`;
+    document.getElementById('view').insertAdjacentHTML('beforeend',`
+    <section class="card">
+      <div class="sec-head"><h3>查历史 · ${l.name}</h3><span class="sec-sub">截至第${getDraws(UI.lot).slice(-1)[0].code}期</span></div>
+      <input id="pk-q" inputmode="numeric" maxlength="${l.pos.length}" value="${query.length<=l.pos.length?query:''}" placeholder="输入 ${l.pos.length} 位号码" style="width:100%;font-size:18px;padding:10px;border:1px solid var(--line);border-radius:10px">
+      <div id="pk-r">${lookup()}</div>
+    </section>
+    <section class="card">
+      <div class="sec-head"><h3>已选号码开过没有</h3></div>${mineHistory(my)}
+    </section>`);
+    const wrap=document.querySelector('.pk-wrap'), box=wrap.getBoundingClientRect();
+    const pts=[...wrap.querySelectorAll('td.hit span')].map(s=>{const r=s.getBoundingClientRect();return (r.left-box.left+r.width/2)+','+(r.top-box.top+r.height/2);});
+    wrap.insertAdjacentHTML('beforeend',`<svg width="${box.width}" height="${box.height}"><polyline points="${pts.join(' ')}" fill="none" stroke="#D5533A" stroke-width="1.5"/></svg>`);
+  }
+  const old=window.render;
+  window.render=function(){
+    if(UI.tab!=='pick') return old();
+    document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active',b.dataset.tab==='pick'));
+    document.querySelectorAll('.lot-btn').forEach(b=>b.classList.toggle('active',b.dataset.lot===UI.lot));
+    draw();
+  };
+  document.getElementById('view').addEventListener('input',e=>{
+    if(e.target.id!=='pk-q') return;
+    query=e.target.value.replace(/\D/g,''); e.target.value=query;
+    document.getElementById('pk-r').innerHTML=lookup();
+  });
+  document.getElementById('view').addEventListener('click',e=>{
+    const b=e.target.closest('button'); if(!b||UI.tab!=='pick') return;
+    const x=b.dataset;
+    if(x.pos!==undefined) pos=+x.pos;
+    else if(x.count) count=+x.count;
+    else if(x.num!==undefined){ const s=mine()[pos], n=+x.num, i=s.indexOf(n); i<0?s.push(n):s.splice(i,1); s.sort(); save(); }
+    else if(x.act==='clear'){ delete picks[UI.lot]; save(); }
+    else if(x.act==='copy'){
+      const l=LOTS[UI.lot], t=l.name+' '+l.pos.map((p,i)=>p+':'+mine()[i].join('')).join(' ');
+      navigator.clipboard&&navigator.clipboard.writeText(t).then(()=>toast('已复制'),()=>toast('复制失败，请长按号码复制'));
+      return;
+    } else return;
+    const y=window.scrollY; draw(); window.scrollTo(0,y);
+  });
+})();
 </script>
 </body>
 </html>
